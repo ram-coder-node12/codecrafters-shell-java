@@ -1,8 +1,7 @@
-import java.util.Scanner;
+import java.io.IOException;
 
 public class Main {
-    public static void main(String[] args) throws Exception {
-        // TODO: Uncomment the code below to pass the first stage
-        // System.out.print("$ ");
+    public static void main(String[] args) throws IOException {
+        System.out.print("$ ");
     }
 }
