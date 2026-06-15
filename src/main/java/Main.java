@@ -58,7 +58,9 @@ public class Main {
                 String path = parts[1];
                 File targetDir;
 
-                if (new File(path).isAbsolute()) {
+                if (path.equals("~")) {
+                    targetDir = new File(System.getenv("HOME"));
+                } else if (new File(path).isAbsolute()) {
                     targetDir = new File(path);
                 } else {
                     targetDir = new File(currentDirectory, path);
