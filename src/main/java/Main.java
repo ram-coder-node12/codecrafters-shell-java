@@ -3,7 +3,25 @@ import java.util.Scanner;
 import java.util.Set;
 
 public class Main {
-    public static void main(String[] args) {
+
+    private static String findExecutable(String command) {
+        String path = System.getenv("PATH");
+        if (path == null) {
+            return null;
+        }
+
+        for (String dir : path.split(File.pathSeparator)) {
+            File file = new File(dir, command);
+
+            if (file.exists() && file.isFile() && file.canExecute()) {
+                return file.getAbsolutePath();
+            }
+        }
+
+        return null;
+    }
+
+    public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
         Set<String> builtins = Set.of("echo", "exit", "type");
@@ -13,39 +31,52 @@ public class Main {
 
             String input = scanner.nextLine();
 
-            if (input.equals("exit")) {
-                break;
-            } else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
-            } else if (input.startsWith("type ")) {
-                String command = input.substring(5);
+            if (input.isEmpty()) {
+                continue;
+            }
 
-                if (builtins.contains(command)) {
-                    System.out.println(command + " is a shell builtin");
+            String[] parts = input.split(" ");
+            String command = parts[0];
+
+            if (command.equals("exit")) {
+                break;
+            } else if (command.equals("echo")) {
+                if (parts.length > 1) {
+                    System.out.println(input.substring(5));
+                } else {
+                    System.out.println();
+                }
+            } else if (command.equals("type")) {
+                if (parts.length < 2) {
                     continue;
                 }
 
-                String pathEnv = System.getenv("PATH");
-                String[] directories = pathEnv.split(File.pathSeparator);
+                String target = parts[1];
 
-                String executablePath = null;
+                if (builtins.contains(target)) {
+                    System.out.println(target + " is a shell builtin");
+                } else {
+                    String executable = findExecutable(target);
 
-                for (String dir : directories) {
-                    File file = new File(dir, command);
-
-                    if (file.exists() && file.isFile() && file.canExecute()) {
-                        executablePath = file.getAbsolutePath();
-                        break;
+                    if (executable != null) {
+                        System.out.println(target + " is " + executable);
+                    } else {
+                        System.out.println(target + ": not found");
                     }
                 }
-
-                if (executablePath != null) {
-                    System.out.println(command + " is " + executablePath);
-                } else {
-                    System.out.println(command + ": not found");
-                }
             } else {
-                System.out.println(input + ": command not found");
+                String executable = findExecutable(command);
+
+                if (executable == null) {
+                    System.out.println(command + ": command not found");
+                    continue;
+                }
+
+                Process process = new ProcessBuilder(parts)
+                        .inheritIO()
+                        .start();
+
+                process.waitFor();
             }
         }
 
