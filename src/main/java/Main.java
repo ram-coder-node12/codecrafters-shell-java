@@ -24,7 +24,9 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        Set<String> builtins = Set.of("echo", "exit", "type", "pwd");
+        Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
+
+        File currentDirectory = new File(System.getProperty("user.dir"));
 
         while (true) {
             System.out.print("$ ");
@@ -41,13 +43,25 @@ public class Main {
             if (command.equals("exit")) {
                 break;
             } else if (command.equals("echo")) {
-                if (parts.length > 1) {
+                if (input.length() > 5) {
                     System.out.println(input.substring(5));
                 } else {
                     System.out.println();
                 }
             } else if (command.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory.getAbsolutePath());
+            } else if (command.equals("cd")) {
+                if (parts.length < 2) {
+                    continue;
+                }
+
+                File targetDir = new File(parts[1]);
+
+                if (targetDir.exists() && targetDir.isDirectory()) {
+                    currentDirectory = targetDir.getCanonicalFile();
+                } else {
+                    System.out.println("cd: " + parts[1] + ": No such file or directory");
+                }
             } else if (command.equals("type")) {
                 if (parts.length < 2) {
                     continue;
@@ -75,6 +89,7 @@ public class Main {
                 }
 
                 Process process = new ProcessBuilder(parts)
+                        .directory(currentDirectory)
                         .inheritIO()
                         .start();
 
