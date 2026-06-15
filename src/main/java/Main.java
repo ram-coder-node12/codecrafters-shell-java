@@ -26,7 +26,7 @@ public class Main {
 
         Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
 
-        File currentDirectory = new File(System.getProperty("user.dir"));
+        File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
             System.out.print("$ ");
@@ -55,12 +55,21 @@ public class Main {
                     continue;
                 }
 
-                File targetDir = new File(parts[1]);
+                String path = parts[1];
+                File targetDir;
+
+                if (new File(path).isAbsolute()) {
+                    targetDir = new File(path);
+                } else {
+                    targetDir = new File(currentDirectory, path);
+                }
+
+                targetDir = targetDir.getCanonicalFile();
 
                 if (targetDir.exists() && targetDir.isDirectory()) {
-                    currentDirectory = targetDir.getCanonicalFile();
+                    currentDirectory = targetDir;
                 } else {
-                    System.out.println("cd: " + parts[1] + ": No such file or directory");
+                    System.out.println("cd: " + path + ": No such file or directory");
                 }
             } else if (command.equals("type")) {
                 if (parts.length < 2) {
