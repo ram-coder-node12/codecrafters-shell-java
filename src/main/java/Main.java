@@ -1,5 +1,6 @@
 import java.io.File;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -33,6 +34,14 @@ public class Main {
             if (file.exists() && file.isFile() && file.canExecute()) return file.getAbsolutePath();
         }
         return null;
+    }
+
+    private static void ensureParentDirectoryExists(String filepath) {
+        File file = new File(filepath);
+        File parent = file.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
     }
 
     private static List<String> parseArguments(String input) {
@@ -69,7 +78,6 @@ public class Main {
             if (input.isEmpty()) continue;
 
             List<String> rawParts = parseArguments(input);
-            
             boolean background = false;
             if (!rawParts.isEmpty() && rawParts.get(rawParts.size() - 1).equals("&")) {
                 background = true;
@@ -103,54 +111,54 @@ public class Main {
             } else if (command.equals("pwd")) {
                 String output = currentDirectory;
                 if (stdoutFile != null) {
-                    try (FileWriter fw = new FileWriter(stdoutFile, stdoutAppend)) { fw.write(output + System.lineSeparator()); }
+                    ensureParentDirectoryExists(stdoutFile);
+                    try (FileOutputStream fos = new FileOutputStream(stdoutFile, stdoutAppend)) { fos.write((output + System.lineSeparator()).getBytes()); }
                 } else {
                     System.out.println(output);
                 }
+                if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
             } else if (command.equals("cd")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
-                    File dir;
-                    if (target.equals("~")) dir = new File(System.getenv("HOME"));
-                    else if (new File(target).isAbsolute()) dir = new File(target);
-                    else dir = new File(currentDirectory, target);
-
+                    File dir = target.equals("~") ? new File(System.getenv("HOME")) : (new File(target).isAbsolute() ? new File(target) : new File(currentDirectory, target));
                     if (dir.exists() && dir.isDirectory()) currentDirectory = dir.getCanonicalPath();
-                    else System.out.println("cd: " + target + ": No such file or directory");
+                    else {
+                        String err = "cd: " + target + ": No such file or directory";
+                        if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); try (FileOutputStream fos = new FileOutputStream(stderrFile, stderrAppend)) { fos.write((err + System.lineSeparator()).getBytes()); } }
+                        else System.out.println(err);
+                    }
                 }
             } else if (command.equals("echo")) {
                 String output = String.join(" ", parts.subList(1, parts.size()));
                 if (stdoutFile != null) {
-                    try (FileWriter fw = new FileWriter(stdoutFile, stdoutAppend)) { fw.write(output + System.lineSeparator()); }
+                    ensureParentDirectoryExists(stdoutFile);
+                    try (FileOutputStream fos = new FileOutputStream(stdoutFile, stdoutAppend)) { fos.write((output + System.lineSeparator()).getBytes()); }
                 } else {
                     System.out.println(output);
                 }
+                if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
             } else if (command.equals("type")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
-                    String output;
-                    if (builtins.contains(target)) output = target + " is a shell builtin";
-                    else {
-                        String exe = findExecutable(target);
-                        if (exe != null) output = target + " is " + exe;
-                        else output = target + ": not found";
-                    }
+                    String output = builtins.contains(target) ? (target + " is a shell builtin") : (findExecutable(target) != null ? (target + " is " + findExecutable(target)) : (target + ": not found"));
                     if (stdoutFile != null) {
-                        try (FileWriter fw = new FileWriter(stdoutFile, stdoutAppend)) { fw.write(output + System.lineSeparator()); }
+                        ensureParentDirectoryExists(stdoutFile);
+                        try (FileOutputStream fos = new FileOutputStream(stdoutFile, stdoutAppend)) { fos.write((output + System.lineSeparator()).getBytes()); }
                     } else {
                         System.out.println(output);
                     }
+                    if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
                 }
             } else if (command.equals("jobs")) {
-                // Empty for now
+                // Background job management
             } else {
                 String executable = findExecutable(command);
                 if (executable != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.directory(new File(currentDirectory));
                     
-                    // Standard I/O Inheritance Configuration
                     if (stdoutFile != null) {
+                        ensureParentDirectoryExists(stdoutFile);
                         if (stdoutAppend) pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(stdoutFile)));
                         else pb.redirectOutput(new File(stdoutFile));
                     } else {
@@ -158,6 +166,7 @@ public class Main {
                     }
                     
                     if (stderrFile != null) {
+                        ensureParentDirectoryExists(stderrFile);
                         if (stderrAppend) pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(stderrFile)));
                         else pb.redirectError(new File(stderrFile));
                     } else {
@@ -175,7 +184,13 @@ public class Main {
                         process.waitFor();
                     }
                 } else {
-                    System.out.println(command + ": command not found");
+                    String err = command + ": command not found";
+                    if (stderrFile != null) {
+                        ensureParentDirectoryExists(stderrFile);
+                        try (FileOutputStream fos = new FileOutputStream(stderrFile, stderrAppend)) { fos.write((err + System.lineSeparator()).getBytes()); }
+                    } else {
+                        System.out.println(err);
+                    }
                 }
             }
         }
