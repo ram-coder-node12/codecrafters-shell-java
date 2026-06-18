@@ -1,7 +1,5 @@
 import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -27,19 +25,6 @@ public class Main {
         return null;
     }
 
-    private static void writeOutput(String text, String outputFile) throws Exception {
-        if (outputFile == null) {
-            System.out.print(text);
-        } else {
-            Files.writeString(
-                    Path.of(outputFile),
-                    text,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.TRUNCATE_EXISTING
-            );
-        }
-    }
-
     private static List<String> parseCommand(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder current = new StringBuilder();
@@ -50,26 +35,6 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            // Backslashes inside double quotes
-            if (inDoubleQuote && ch == '\\') {
-                if (i + 1 < input.length()) {
-                    char next = input.charAt(i + 1);
-
-                    if (next == '"' || next == '\\') {
-                        current.append(next);
-                        i++;
-                    } else {
-                        current.append('\\');
-                        current.append(next);
-                        i++;
-                    }
-                } else {
-                    current.append('\\');
-                }
-                continue;
-            }
-
-            // Backslashes outside quotes
             if (ch == '\\' && !inSingleQuote && !inDoubleQuote) {
                 if (i + 1 < input.length()) {
                     current.append(input.charAt(i + 1));
@@ -78,19 +43,31 @@ public class Main {
                 continue;
             }
 
-            // Single quotes
+            if (ch == '\\' && inDoubleQuote) {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+
+                    if (next == '\\' || next == '"' || next == '$' || next == '`') {
+                        current.append(next);
+                        i++;
+                        continue;
+                    }
+                }
+
+                current.append(ch);
+                continue;
+            }
+
             if (ch == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
                 continue;
             }
 
-            // Double quotes
             if (ch == '"' && !inSingleQuote) {
                 inDoubleQuote = !inDoubleQuote;
                 continue;
             }
 
-            // Whitespace separator
             if (Character.isWhitespace(ch)
                     && !inSingleQuote
                     && !inDoubleQuote) {
@@ -109,6 +86,16 @@ public class Main {
         }
 
         return args;
+    }
+
+    private static File resolveFile(String path, File currentDirectory) {
+        File f = new File(path);
+
+        if (!f.isAbsolute()) {
+            f = new File(currentDirectory, path);
+        }
+
+        return f;
     }
 
     public static void main(String[] args) throws Exception {
@@ -140,17 +127,30 @@ public class Main {
                 continue;
             }
 
+            String errorFile = null;
             String outputFile = null;
 
+            // Scan for redirection operators ("2>" for stderr, ">" or "1>" for stdout)
+            // and strip them (plus their filename argument) out of the command's args.
             for (int i = 0; i < parts.size(); i++) {
                 String token = parts.get(i);
 
-                if (token.equals(">") || token.equals("1>")) {
+                if (token.equals("2>")) {
+                    if (i + 1 < parts.size()) {
+                        errorFile = parts.get(i + 1);
+
+                        parts.remove(i + 1);
+                        parts.remove(i);
+                        i--;
+                    }
+                } else if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
                         outputFile = parts.get(i + 1);
-                        parts = new ArrayList<>(parts.subList(0, i));
+
+                        parts.remove(i + 1);
+                        parts.remove(i);
+                        i--;
                     }
-                    break;
                 }
             }
 
@@ -160,13 +160,40 @@ public class Main {
 
             String command = parts.get(0);
 
+            // Ensure parent directories exist and the target files are created,
+            // matching the expected behavior even if nothing is ever written to them.
+            File errFileHandle = null;
+            File outFileHandle = null;
+
+            if (errorFile != null) {
+                errFileHandle = resolveFile(errorFile, currentDirectory);
+                if (errFileHandle.getParentFile() != null) {
+                    errFileHandle.getParentFile().mkdirs();
+                }
+                errFileHandle.createNewFile();
+            }
+
+            if (outputFile != null) {
+                outFileHandle = resolveFile(outputFile, currentDirectory);
+                if (outFileHandle.getParentFile() != null) {
+                    outFileHandle.getParentFile().mkdirs();
+                }
+                outFileHandle.createNewFile();
+            }
+
             if (command.equals("exit")) {
-                System.exit(0);
+                break;
             }
 
             else if (command.equals("echo")) {
-                StringBuilder sb = new StringBuilder();
 
+                PrintStream out = System.out;
+
+                if (outFileHandle != null) {
+                    out = new PrintStream(outFileHandle);
+                }
+
+                StringBuilder sb = new StringBuilder();
                 for (int i = 1; i < parts.size(); i++) {
                     if (i > 1) {
                         sb.append(" ");
@@ -174,18 +201,30 @@ public class Main {
                     sb.append(parts.get(i));
                 }
 
-                sb.append("\n");
-                writeOutput(sb.toString(), outputFile);
+                out.println(sb.toString());
+
+                if (outFileHandle != null) {
+                    out.close();
+                }
             }
 
             else if (command.equals("pwd")) {
-                writeOutput(
-                        currentDirectory.getAbsolutePath() + "\n",
-                        outputFile
-                );
+
+                PrintStream out = System.out;
+
+                if (outFileHandle != null) {
+                    out = new PrintStream(outFileHandle);
+                }
+
+                out.println(currentDirectory.getAbsolutePath());
+
+                if (outFileHandle != null) {
+                    out.close();
+                }
             }
 
             else if (command.equals("cd")) {
+
                 if (parts.size() < 2) {
                     continue;
                 }
@@ -206,32 +245,52 @@ public class Main {
                 if (targetDir.exists() && targetDir.isDirectory()) {
                     currentDirectory = targetDir;
                 } else {
-                    System.out.println(
-                            "cd: " + path + ": No such file or directory");
+
+                    String msg =
+                            "cd: " + path + ": No such file or directory";
+
+                    if (errFileHandle == null) {
+                        System.err.println(msg);
+                    } else {
+                        java.nio.file.Files.writeString(
+                                errFileHandle.toPath(),
+                                msg + System.lineSeparator(),
+                                java.nio.file.StandardOpenOption.CREATE,
+                                java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
+                        );
+                    }
                 }
             }
 
             else if (command.equals("type")) {
+
                 if (parts.size() < 2) {
                     continue;
                 }
 
+                PrintStream out = System.out;
+
+                if (outFileHandle != null) {
+                    out = new PrintStream(outFileHandle);
+                }
+
                 String target = parts.get(1);
-                String result;
 
                 if (builtins.contains(target)) {
-                    result = target + " is a shell builtin\n";
+                    out.println(target + " is a shell builtin");
                 } else {
                     String executable = findExecutable(target);
 
                     if (executable != null) {
-                        result = target + " is " + executable + "\n";
+                        out.println(target + " is " + executable);
                     } else {
-                        result = target + ": not found\n";
+                        out.println(target + ": not found");
                     }
                 }
 
-                writeOutput(result, outputFile);
+                if (outFileHandle != null) {
+                    out.close();
+                }
             }
 
             else {
@@ -242,19 +301,28 @@ public class Main {
                     continue;
                 }
 
-                ProcessBuilder pb = new ProcessBuilder(parts)
-                        .directory(currentDirectory);
+                ProcessBuilder pb = new ProcessBuilder(parts);
+                pb.directory(currentDirectory);
 
-                if (outputFile != null) {
-                    pb.redirectOutput(new File(outputFile));
-                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+
+                if (outFileHandle != null) {
+                    pb.redirectOutput(outFileHandle);
                 } else {
-                    pb.inheritIO();
+                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                }
+
+                if (errFileHandle != null) {
+                    pb.redirectError(errFileHandle);
+                } else {
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                 }
 
                 Process process = pb.start();
                 process.waitFor();
             }
         }
+
+        scanner.close();
     }
 }
