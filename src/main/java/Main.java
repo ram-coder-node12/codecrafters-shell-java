@@ -109,9 +109,9 @@ public class Main {
             if (parts.isEmpty()) continue;
             String command = parts.get(0);
 
-            if (command.equals("exit")) break;
-
-            if (command.equals("pwd")) {
+            if (command.equals("exit")) {
+                break;
+            } else if (command.equals("pwd")) {
                 String output = currentDirectory;
                 if (stdoutFile != null) {
                     ensureParentDirectoryExists(stdoutFile);
@@ -186,3 +186,4 @@ public class Main {
         }
         scanner.close();
     }
+}
