@@ -1,6 +1,6 @@
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.FileWriter;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -39,9 +39,7 @@ public class Main {
     private static void ensureParentDirectoryExists(String filepath) {
         File file = new File(filepath);
         File parent = file.getParentFile();
-        if (parent != null) {
-            parent.mkdirs();
-        }
+        if (parent != null) parent.mkdirs();
     }
 
     private static List<String> parseArguments(String input) {
@@ -90,14 +88,19 @@ public class Main {
 
             for (int i = 0; i < rawParts.size(); i++) {
                 String token = rawParts.get(i);
-                if ((token.equals(">") || token.equals("1>")) && i + 1 < rawParts.size()) {
-                    stdoutFile = rawParts.get(++i); stdoutAppend = false;
-                } else if ((token.equals(">>") || token.equals("1>>")) && i + 1 < rawParts.size()) {
-                    stdoutFile = rawParts.get(++i); stdoutAppend = true;
-                } else if (token.equals("2>") && i + 1 < rawParts.size()) {
-                    stderrFile = rawParts.get(++i); stderrAppend = false;
-                } else if (token.equals("2>>") && i + 1 < rawParts.size()) {
-                    stderrFile = rawParts.get(++i); stderrAppend = true;
+                String op = null, path = null;
+
+                if (token.startsWith(">>") || token.startsWith("1>>")) { op = ">>"; path = token.substring(token.startsWith("1") ? 3 : 2); }
+                else if (token.startsWith(">") || token.startsWith("1>")) { op = ">"; path = token.substring(token.startsWith("1") ? 2 : 1); }
+                else if (token.startsWith("2>>")) { op = "2>>"; path = token.substring(3); }
+                else if (token.startsWith("2>")) { op = "2>"; path = token.substring(2); }
+
+                if (op != null) {
+                    if (path.isEmpty() && i + 1 < rawParts.size()) path = rawParts.get(++i);
+                    if (op.contains(">")) {
+                        if (op.startsWith("2")) { stderrFile = path; stderrAppend = op.contains(">>"); }
+                        else { stdoutFile = path; stdoutAppend = op.contains(">>"); }
+                    }
                 } else {
                     parts.add(token);
                 }
@@ -106,31 +109,33 @@ public class Main {
             if (parts.isEmpty()) continue;
             String command = parts.get(0);
 
-            if (command.equals("exit")) {
-                break;
-            } else if (command.equals("pwd")) {
+            if (command.equals("exit")) break;
+
+            if (command.equals("pwd")) {
                 String output = currentDirectory;
                 if (stdoutFile != null) {
                     ensureParentDirectoryExists(stdoutFile);
                     try (FileOutputStream fos = new FileOutputStream(stdoutFile, stdoutAppend)) { fos.write((output + System.lineSeparator()).getBytes()); }
-                } else {
-                    System.out.println(output);
-                }
+                } else System.out.println(output);
+                if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
             } else if (command.equals("cd")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
                     File dir = target.equals("~") ? new File(System.getenv("HOME")) : (new File(target).isAbsolute() ? new File(target) : new File(currentDirectory, target));
                     if (dir.exists() && dir.isDirectory()) currentDirectory = dir.getCanonicalPath();
-                    else System.out.println("cd: " + target + ": No such file or directory");
+                    else {
+                        String err = "cd: " + target + ": No such file or directory";
+                        if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); try (FileOutputStream fos = new FileOutputStream(stderrFile, stderrAppend)) { fos.write((err + System.lineSeparator()).getBytes()); } }
+                        else System.out.println(err);
+                    }
                 }
             } else if (command.equals("echo")) {
                 String output = String.join(" ", parts.subList(1, parts.size()));
                 if (stdoutFile != null) {
                     ensureParentDirectoryExists(stdoutFile);
                     try (FileOutputStream fos = new FileOutputStream(stdoutFile, stdoutAppend)) { fos.write((output + System.lineSeparator()).getBytes()); }
-                } else {
-                    System.out.println(output);
-                }
+                } else System.out.println(output);
+                if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
             } else if (command.equals("type")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
@@ -138,59 +143,46 @@ public class Main {
                     if (stdoutFile != null) {
                         ensureParentDirectoryExists(stdoutFile);
                         try (FileOutputStream fos = new FileOutputStream(stdoutFile, stdoutAppend)) { fos.write((output + System.lineSeparator()).getBytes()); }
-                    } else {
-                        System.out.println(output);
-                    }
+                    } else System.out.println(output);
+                    if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
                 }
             } else if (command.equals("jobs")) {
                 int size = backgroundJobs.size();
                 for (int i = 0; i < size; i++) {
                     BackgroundJob job = backgroundJobs.get(i);
-                    String marker = " ";
-                    if (i == size - 1) marker = "+";
-                    else if (i == size - 2) marker = "-";
-                    
-                    String status = "Running";
-                    String formattedStatus = String.format("%-24s", status);
-                    System.out.println("[" + job.number + "]" + marker + "  " + formattedStatus + job.command + " &");
+                    String marker = (i == size - 1) ? "+" : ((i == size - 2) ? "-" : " ");
+                    System.out.println("[" + job.number + "]" + marker + "  " + String.format("%-24s", "Running") + job.command + " &");
                 }
             } else {
                 String executable = findExecutable(command);
                 if (executable != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.directory(new File(currentDirectory));
-                    
                     if (stdoutFile != null) {
                         ensureParentDirectoryExists(stdoutFile);
                         if (stdoutAppend) pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(stdoutFile)));
                         else pb.redirectOutput(new File(stdoutFile));
-                    } else {
-                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                    }
-                    
+                    } else pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     if (stderrFile != null) {
                         ensureParentDirectoryExists(stderrFile);
                         if (stderrAppend) pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(stderrFile)));
                         else pb.redirectError(new File(stderrFile));
-                    } else {
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                    }
-                    
+                    } else pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                    
                     Process process = pb.start();
                     if (background) {
                         int jobNumber = ++jobCounter;
                         System.out.println("[" + jobNumber + "] " + process.pid());
                         backgroundJobs.add(new BackgroundJob(jobNumber, process.pid(), String.join(" ", parts), process));
-                    } else {
-                        process.waitFor();
-                    }
+                    } else process.waitFor();
                 } else {
-                    System.out.println(command + ": command not found");
+                    String err = command + ": command not found";
+                    if (stderrFile != null) {
+                        ensureParentDirectoryExists(stderrFile);
+                        try (FileOutputStream fos = new FileOutputStream(stderrFile, stderrAppend)) { fos.write((err + System.lineSeparator()).getBytes()); }
+                    } else System.out.println(err);
                 }
             }
         }
         scanner.close();
     }
-}
