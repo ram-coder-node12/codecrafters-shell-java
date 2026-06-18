@@ -1,4 +1,6 @@
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
 
@@ -6,6 +8,7 @@ public class Main {
 
     private static String findExecutable(String command) {
         String path = System.getenv("PATH");
+
         if (path == null) {
             return null;
         }
@@ -21,12 +24,44 @@ public class Main {
         return null;
     }
 
+    private static List<String> parseCommand(String input) {
+        List<String> args = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+
+        boolean inSingleQuote = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+
+            if (ch == '\'') {
+                inSingleQuote = !inSingleQuote;
+                continue;
+            }
+
+            if (Character.isWhitespace(ch) && !inSingleQuote) {
+                if (current.length() > 0) {
+                    args.add(current.toString());
+                    current.setLength(0);
+                }
+            } else {
+                current.append(ch);
+            }
+        }
+
+        if (current.length() > 0) {
+            args.add(current.toString());
+        }
+
+        return args;
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
         Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
 
-        File currentDirectory = new File(System.getProperty("user.dir")).getCanonicalFile();
+        File currentDirectory =
+                new File(System.getProperty("user.dir")).getCanonicalFile();
 
         while (true) {
             System.out.print("$ ");
@@ -37,25 +72,38 @@ public class Main {
                 continue;
             }
 
-            String[] parts = input.split(" ");
-            String command = parts[0];
+            List<String> parts = parseCommand(input);
+
+            if (parts.isEmpty()) {
+                continue;
+            }
+
+            String command = parts.get(0);
 
             if (command.equals("exit")) {
                 break;
-            } else if (command.equals("echo")) {
-                if (input.length() > 5) {
-                    System.out.println(input.substring(5));
-                } else {
-                    System.out.println();
+            }
+
+            else if (command.equals("echo")) {
+                for (int i = 1; i < parts.size(); i++) {
+                    if (i > 1) {
+                        System.out.print(" ");
+                    }
+                    System.out.print(parts.get(i));
                 }
-            } else if (command.equals("pwd")) {
+                System.out.println();
+            }
+
+            else if (command.equals("pwd")) {
                 System.out.println(currentDirectory.getAbsolutePath());
-            } else if (command.equals("cd")) {
-                if (parts.length < 2) {
+            }
+
+            else if (command.equals("cd")) {
+                if (parts.size() < 2) {
                     continue;
                 }
 
-                String path = parts[1];
+                String path = parts.get(1);
                 File targetDir;
 
                 if (path.equals("~")) {
@@ -71,14 +119,17 @@ public class Main {
                 if (targetDir.exists() && targetDir.isDirectory()) {
                     currentDirectory = targetDir;
                 } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
+                    System.out.println(
+                            "cd: " + path + ": No such file or directory");
                 }
-            } else if (command.equals("type")) {
-                if (parts.length < 2) {
+            }
+
+            else if (command.equals("type")) {
+                if (parts.size() < 2) {
                     continue;
                 }
 
-                String target = parts[1];
+                String target = parts.get(1);
 
                 if (builtins.contains(target)) {
                     System.out.println(target + " is a shell builtin");
@@ -91,7 +142,9 @@ public class Main {
                         System.out.println(target + ": not found");
                     }
                 }
-            } else {
+            }
+
+            else {
                 String executable = findExecutable(command);
 
                 if (executable == null) {
