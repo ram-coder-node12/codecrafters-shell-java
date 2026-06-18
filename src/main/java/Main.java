@@ -70,7 +70,6 @@ public class Main {
 
             List<String> rawParts = parseArguments(input);
             
-            // Detect background job
             boolean background = false;
             if (!rawParts.isEmpty() && rawParts.get(rawParts.size() - 1).equals("&")) {
                 background = true;
@@ -108,7 +107,6 @@ public class Main {
                 } else {
                     System.out.println(output);
                 }
-                if (stderrFile != null) new FileWriter(stderrFile, stderrAppend).close();
             } else if (command.equals("cd")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
@@ -118,14 +116,7 @@ public class Main {
                     else dir = new File(currentDirectory, target);
 
                     if (dir.exists() && dir.isDirectory()) currentDirectory = dir.getCanonicalPath();
-                    else {
-                        String err = "cd: " + target + ": No such file or directory";
-                        if (stderrFile != null) {
-                            try (FileWriter fw = new FileWriter(stderrFile, stderrAppend)) { fw.write(err + System.lineSeparator()); }
-                        } else {
-                            System.out.println(err);
-                        }
-                    }
+                    else System.out.println("cd: " + target + ": No such file or directory");
                 }
             } else if (command.equals("echo")) {
                 String output = String.join(" ", parts.subList(1, parts.size()));
@@ -134,7 +125,6 @@ public class Main {
                 } else {
                     System.out.println(output);
                 }
-                if (stderrFile != null) new FileWriter(stderrFile, stderrAppend).close();
             } else if (command.equals("type")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
@@ -150,16 +140,16 @@ public class Main {
                     } else {
                         System.out.println(output);
                     }
-                    if (stderrFile != null) new FileWriter(stderrFile, stderrAppend).close();
                 }
             } else if (command.equals("jobs")) {
-                // Placeholder
+                // Empty for now
             } else {
                 String executable = findExecutable(command);
                 if (executable != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.directory(new File(currentDirectory));
                     
+                    // Standard I/O Inheritance Configuration
                     if (stdoutFile != null) {
                         if (stdoutAppend) pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(stdoutFile)));
                         else pb.redirectOutput(new File(stdoutFile));
@@ -174,6 +164,8 @@ public class Main {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
                     
+                    pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    
                     Process process = pb.start();
                     if (background) {
                         int jobNumber = ++jobCounter;
@@ -183,12 +175,7 @@ public class Main {
                         process.waitFor();
                     }
                 } else {
-                    String err = command + ": command not found";
-                    if (stderrFile != null) {
-                        try (FileWriter fw = new FileWriter(stderrFile, stderrAppend)) { fw.write(err + System.lineSeparator()); }
-                    } else {
-                        System.out.println(err);
-                    }
+                    System.out.println(command + ": command not found");
                 }
             }
         }
