@@ -29,16 +29,25 @@ public class Main {
         StringBuilder current = new StringBuilder();
 
         boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
 
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            if (ch == '\'') {
+            if (ch == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
                 continue;
             }
 
-            if (Character.isWhitespace(ch) && !inSingleQuote) {
+            if (ch == '"' && !inSingleQuote) {
+                inDoubleQuote = !inDoubleQuote;
+                continue;
+            }
+
+            if (Character.isWhitespace(ch)
+                    && !inSingleQuote
+                    && !inDoubleQuote) {
+
                 if (current.length() > 0) {
                     args.add(current.toString());
                     current.setLength(0);
@@ -58,7 +67,13 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
-        Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
+        Set<String> builtins = Set.of(
+                "echo",
+                "exit",
+                "type",
+                "pwd",
+                "cd"
+        );
 
         File currentDirectory =
                 new File(System.getProperty("user.dir")).getCanonicalFile();
