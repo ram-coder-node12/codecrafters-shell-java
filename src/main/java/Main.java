@@ -1,6 +1,6 @@
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
+import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -150,7 +150,15 @@ public class Main {
                     if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
                 }
             } else if (command.equals("jobs")) {
-                // Background job management
+                // Implementation: List running jobs formatted as [job]+  Running
+                for (BackgroundJob job : backgroundJobs) {
+                    if (job.process.isAlive()) {
+                        String status = "Running";
+                        // Pad status to 24 characters total
+                        String formattedStatus = String.format("%-24s", status);
+                        System.out.println("[" + job.number + "]+  " + formattedStatus + job.command + " &");
+                    }
+                }
             } else {
                 String executable = findExecutable(command);
                 if (executable != null) {
