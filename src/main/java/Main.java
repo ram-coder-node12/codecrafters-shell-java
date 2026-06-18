@@ -8,6 +8,7 @@ import java.util.Set;
 public class Main {
 
     private static String currentDirectory = System.getProperty("user.dir");
+    private static int jobCounter = 0;
     private static final List<BackgroundJob> backgroundJobs = new ArrayList<>();
 
     private static class BackgroundJob {
@@ -68,6 +69,14 @@ public class Main {
             if (input.isEmpty()) continue;
 
             List<String> rawParts = parseArguments(input);
+            
+            // Detect background job
+            boolean background = false;
+            if (!rawParts.isEmpty() && rawParts.get(rawParts.size() - 1).equals("&")) {
+                background = true;
+                rawParts.remove(rawParts.size() - 1);
+            }
+
             String stdoutFile = null, stderrFile = null;
             boolean stdoutAppend = false, stderrAppend = false;
             List<String> parts = new ArrayList<>();
@@ -144,11 +153,10 @@ public class Main {
                     if (stderrFile != null) new FileWriter(stderrFile, stderrAppend).close();
                 }
             } else if (command.equals("jobs")) {
-                // Empty
+                // Placeholder
             } else {
                 String executable = findExecutable(command);
                 if (executable != null) {
-                    // Do NOT modify parts.get(0) to maintain argv[0] correctness
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.directory(new File(currentDirectory));
                     
@@ -166,7 +174,14 @@ public class Main {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
                     
-                    pb.start().waitFor();
+                    Process process = pb.start();
+                    if (background) {
+                        int jobNumber = ++jobCounter;
+                        System.out.println("[" + jobNumber + "] " + process.pid());
+                        backgroundJobs.add(new BackgroundJob(jobNumber, process.pid(), String.join(" ", parts), process));
+                    } else {
+                        process.waitFor();
+                    }
                 } else {
                     String err = command + ": command not found";
                     if (stderrFile != null) {
