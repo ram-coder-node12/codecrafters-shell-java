@@ -116,17 +116,12 @@ public class Main {
                 } else {
                     System.out.println(output);
                 }
-                if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
             } else if (command.equals("cd")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
                     File dir = target.equals("~") ? new File(System.getenv("HOME")) : (new File(target).isAbsolute() ? new File(target) : new File(currentDirectory, target));
                     if (dir.exists() && dir.isDirectory()) currentDirectory = dir.getCanonicalPath();
-                    else {
-                        String err = "cd: " + target + ": No such file or directory";
-                        if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); try (FileOutputStream fos = new FileOutputStream(stderrFile, stderrAppend)) { fos.write((err + System.lineSeparator()).getBytes()); } }
-                        else System.out.println(err);
-                    }
+                    else System.out.println("cd: " + target + ": No such file or directory");
                 }
             } else if (command.equals("echo")) {
                 String output = String.join(" ", parts.subList(1, parts.size()));
@@ -136,7 +131,6 @@ public class Main {
                 } else {
                     System.out.println(output);
                 }
-                if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
             } else if (command.equals("type")) {
                 if (parts.size() > 1) {
                     String target = parts.get(1);
@@ -147,17 +141,18 @@ public class Main {
                     } else {
                         System.out.println(output);
                     }
-                    if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
                 }
             } else if (command.equals("jobs")) {
-                // Implementation: List running jobs formatted as [job]+  Running
-                for (BackgroundJob job : backgroundJobs) {
-                    if (job.process.isAlive()) {
-                        String status = "Running";
-                        // Pad status to 24 characters total
-                        String formattedStatus = String.format("%-24s", status);
-                        System.out.println("[" + job.number + "]+  " + formattedStatus + job.command + " &");
-                    }
+                int size = backgroundJobs.size();
+                for (int i = 0; i < size; i++) {
+                    BackgroundJob job = backgroundJobs.get(i);
+                    String marker = " ";
+                    if (i == size - 1) marker = "+";
+                    else if (i == size - 2) marker = "-";
+                    
+                    String status = "Running";
+                    String formattedStatus = String.format("%-24s", status);
+                    System.out.println("[" + job.number + "]" + marker + "  " + formattedStatus + job.command + " &");
                 }
             } else {
                 String executable = findExecutable(command);
@@ -192,13 +187,7 @@ public class Main {
                         process.waitFor();
                     }
                 } else {
-                    String err = command + ": command not found";
-                    if (stderrFile != null) {
-                        ensureParentDirectoryExists(stderrFile);
-                        try (FileOutputStream fos = new FileOutputStream(stderrFile, stderrAppend)) { fos.write((err + System.lineSeparator()).getBytes()); }
-                    } else {
-                        System.out.println(err);
-                    }
+                    System.out.println(command + ": command not found");
                 }
             }
         }
