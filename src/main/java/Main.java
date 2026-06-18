@@ -9,9 +9,6 @@ public class Main {
 
     private static String currentDirectory = System.getProperty("user.dir");
 
-    // Sequentially assigned job numbers, starting at 1.
-    private static int jobCounter = 0;
-
     // Tracks background jobs so the "jobs" builtin can list them later.
     private static class BackgroundJob {
         final int number;
@@ -30,6 +27,15 @@ public class Main {
     private static final List<BackgroundJob> backgroundJobs = new ArrayList<>();
 
     private static void reapBackgroundJobs(boolean showAll) {
+        if (backgroundJobs.isEmpty()) {
+            return;
+        }
+        try {
+            Thread.sleep(10);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
         List<BackgroundJob> toRemove = new ArrayList<>();
         int size = backgroundJobs.size();
         for (int i = 0; i < size; i++) {
@@ -48,7 +54,7 @@ public class Main {
                 }
             } else {
                 System.out.println(
-                        "[" + job.number + "]" + symbol + "  Done                    " + job.command
+                        "[" + job.number + "]" + symbol + "  Done                 " + job.command
                 );
                 toRemove.add(job);
             }
@@ -413,7 +419,20 @@ public class Main {
                     Process process = pb.start();
 
                     if (background) {
-                        int jobNumber = ++jobCounter;
+                        int jobNumber = 1;
+                        while (true) {
+                            boolean found = false;
+                            for (BackgroundJob job : backgroundJobs) {
+                                if (job.number == jobNumber) {
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if (!found) {
+                                break;
+                            }
+                            jobNumber++;
+                        }
                         long pid = process.pid();
 
                         backgroundJobs.add(
