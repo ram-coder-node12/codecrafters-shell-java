@@ -1,4 +1,5 @@
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -129,15 +130,38 @@ public class Main {
 
             String errorFile = null;
             String outputFile = null;
+            boolean appendError = false;
+            boolean appendOutput = false;
 
-            // Scan for redirection operators ("2>" for stderr, ">" or "1>" for stdout)
+            // Scan for redirection operators:
+            //   "2>"  / "2>>" for stderr (truncate / append)
+            //   ">" or "1>" / ">>" or "1>>" for stdout (truncate / append)
             // and strip them (plus their filename argument) out of the command's args.
             for (int i = 0; i < parts.size(); i++) {
                 String token = parts.get(i);
 
-                if (token.equals("2>")) {
+                if (token.equals("2>>")) {
                     if (i + 1 < parts.size()) {
                         errorFile = parts.get(i + 1);
+                        appendError = true;
+
+                        parts.remove(i + 1);
+                        parts.remove(i);
+                        i--;
+                    }
+                } else if (token.equals("2>")) {
+                    if (i + 1 < parts.size()) {
+                        errorFile = parts.get(i + 1);
+                        appendError = false;
+
+                        parts.remove(i + 1);
+                        parts.remove(i);
+                        i--;
+                    }
+                } else if (token.equals(">>") || token.equals("1>>")) {
+                    if (i + 1 < parts.size()) {
+                        outputFile = parts.get(i + 1);
+                        appendOutput = true;
 
                         parts.remove(i + 1);
                         parts.remove(i);
@@ -146,6 +170,7 @@ public class Main {
                 } else if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
                         outputFile = parts.get(i + 1);
+                        appendOutput = false;
 
                         parts.remove(i + 1);
                         parts.remove(i);
@@ -190,7 +215,7 @@ public class Main {
                 PrintStream out = System.out;
 
                 if (outFileHandle != null) {
-                    out = new PrintStream(outFileHandle);
+                    out = new PrintStream(new FileOutputStream(outFileHandle, appendOutput));
                 }
 
                 StringBuilder sb = new StringBuilder();
@@ -213,7 +238,7 @@ public class Main {
                 PrintStream out = System.out;
 
                 if (outFileHandle != null) {
-                    out = new PrintStream(outFileHandle);
+                    out = new PrintStream(new FileOutputStream(outFileHandle, appendOutput));
                 }
 
                 out.println(currentDirectory.getAbsolutePath());
@@ -252,11 +277,15 @@ public class Main {
                     if (errFileHandle == null) {
                         System.err.println(msg);
                     } else {
+                        java.nio.file.StandardOpenOption writeOption = appendError
+                                ? java.nio.file.StandardOpenOption.APPEND
+                                : java.nio.file.StandardOpenOption.TRUNCATE_EXISTING;
+
                         java.nio.file.Files.writeString(
                                 errFileHandle.toPath(),
                                 msg + System.lineSeparator(),
                                 java.nio.file.StandardOpenOption.CREATE,
-                                java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
+                                writeOption
                         );
                     }
                 }
@@ -271,7 +300,7 @@ public class Main {
                 PrintStream out = System.out;
 
                 if (outFileHandle != null) {
-                    out = new PrintStream(outFileHandle);
+                    out = new PrintStream(new FileOutputStream(outFileHandle, appendOutput));
                 }
 
                 String target = parts.get(1);
@@ -307,13 +336,21 @@ public class Main {
                 pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
 
                 if (outFileHandle != null) {
-                    pb.redirectOutput(outFileHandle);
+                    if (appendOutput) {
+                        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outFileHandle));
+                    } else {
+                        pb.redirectOutput(outFileHandle);
+                    }
                 } else {
                     pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                 }
 
                 if (errFileHandle != null) {
-                    pb.redirectError(errFileHandle);
+                    if (appendError) {
+                        pb.redirectError(ProcessBuilder.Redirect.appendTo(errFileHandle));
+                    } else {
+                        pb.redirectError(errFileHandle);
+                    }
                 } else {
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                 }
