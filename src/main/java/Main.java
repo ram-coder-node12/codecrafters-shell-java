@@ -34,16 +34,28 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
+            // Backslash escaping outside quotes
+            if (ch == '\\' && !inSingleQuote && !inDoubleQuote) {
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(i + 1));
+                    i++;
+                }
+                continue;
+            }
+
+            // Single quotes
             if (ch == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
                 continue;
             }
 
+            // Double quotes
             if (ch == '"' && !inSingleQuote) {
                 inDoubleQuote = !inDoubleQuote;
                 continue;
             }
 
+            // Argument separator
             if (Character.isWhitespace(ch)
                     && !inSingleQuote
                     && !inDoubleQuote) {
