@@ -147,12 +147,19 @@ public class Main {
                     if (stderrFile != null) { ensureParentDirectoryExists(stderrFile); new FileOutputStream(stderrFile, stderrAppend).close(); }
                 }
             } else if (command.equals("jobs")) {
+                List<BackgroundJob> finished = new ArrayList<>();
                 int size = backgroundJobs.size();
                 for (int i = 0; i < size; i++) {
                     BackgroundJob job = backgroundJobs.get(i);
                     String marker = (i == size - 1) ? "+" : ((i == size - 2) ? "-" : " ");
-                    System.out.println("[" + job.number + "]" + marker + "  " + String.format("%-24s", "Running") + job.command + " &");
+                    if (job.process.isAlive()) {
+                        System.out.println("[" + job.number + "]" + marker + "  " + String.format("%-24s", "Running") + job.command + " &");
+                    } else {
+                        System.out.println("[" + job.number + "]" + marker + "  " + String.format("%-24s", "Done") + job.command);
+                        finished.add(job);
+                    }
                 }
+                backgroundJobs.removeAll(finished);
             } else {
                 String executable = findExecutable(command);
                 if (executable != null) {
