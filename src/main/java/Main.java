@@ -1,4 +1,7 @@
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -22,6 +25,19 @@ public class Main {
         }
 
         return null;
+    }
+
+    private static void writeOutput(String text, String outputFile) throws Exception {
+        if (outputFile == null) {
+            System.out.print(text);
+        } else {
+            Files.writeString(
+                    Path.of(outputFile),
+                    text,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING
+            );
+        }
     }
 
     private static List<String> parseCommand(String input) {
@@ -74,7 +90,7 @@ public class Main {
                 continue;
             }
 
-            // Argument separation
+            // Whitespace separator
             if (Character.isWhitespace(ch)
                     && !inSingleQuote
                     && !inDoubleQuote) {
@@ -124,6 +140,24 @@ public class Main {
                 continue;
             }
 
+            String outputFile = null;
+
+            for (int i = 0; i < parts.size(); i++) {
+                String token = parts.get(i);
+
+                if (token.equals(">") || token.equals("1>")) {
+                    if (i + 1 < parts.size()) {
+                        outputFile = parts.get(i + 1);
+                        parts = new ArrayList<>(parts.subList(0, i));
+                    }
+                    break;
+                }
+            }
+
+            if (parts.isEmpty()) {
+                continue;
+            }
+
             String command = parts.get(0);
 
             if (command.equals("exit")) {
@@ -131,17 +165,24 @@ public class Main {
             }
 
             else if (command.equals("echo")) {
+                StringBuilder sb = new StringBuilder();
+
                 for (int i = 1; i < parts.size(); i++) {
                     if (i > 1) {
-                        System.out.print(" ");
+                        sb.append(" ");
                     }
-                    System.out.print(parts.get(i));
+                    sb.append(parts.get(i));
                 }
-                System.out.println();
+
+                sb.append("\n");
+                writeOutput(sb.toString(), outputFile);
             }
 
             else if (command.equals("pwd")) {
-                System.out.println(currentDirectory.getAbsolutePath());
+                writeOutput(
+                        currentDirectory.getAbsolutePath() + "\n",
+                        outputFile
+                );
             }
 
             else if (command.equals("cd")) {
@@ -176,18 +217,21 @@ public class Main {
                 }
 
                 String target = parts.get(1);
+                String result;
 
                 if (builtins.contains(target)) {
-                    System.out.println(target + " is a shell builtin");
+                    result = target + " is a shell builtin\n";
                 } else {
                     String executable = findExecutable(target);
 
                     if (executable != null) {
-                        System.out.println(target + " is " + executable);
+                        result = target + " is " + executable + "\n";
                     } else {
-                        System.out.println(target + ": not found");
+                        result = target + ": not found\n";
                     }
                 }
+
+                writeOutput(result, outputFile);
             }
 
             else {
@@ -198,11 +242,17 @@ public class Main {
                     continue;
                 }
 
-                Process process = new ProcessBuilder(parts)
-                        .directory(currentDirectory)
-                        .inheritIO()
-                        .start();
+                ProcessBuilder pb = new ProcessBuilder(parts)
+                        .directory(currentDirectory);
 
+                if (outputFile != null) {
+                    pb.redirectOutput(new File(outputFile));
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                } else {
+                    pb.inheritIO();
+                }
+
+                Process process = pb.start();
                 process.waitFor();
             }
         }
