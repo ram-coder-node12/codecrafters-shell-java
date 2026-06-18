@@ -29,6 +29,33 @@ public class Main {
 
     private static final List<BackgroundJob> backgroundJobs = new ArrayList<>();
 
+    private static void reapBackgroundJobs(boolean showAll) {
+        List<BackgroundJob> toRemove = new ArrayList<>();
+        int size = backgroundJobs.size();
+        for (int i = 0; i < size; i++) {
+            BackgroundJob job = backgroundJobs.get(i);
+            String symbol = " ";
+            if (i == size - 1) {
+                symbol = "+";
+            } else if (i == size - 2) {
+                symbol = "-";
+            }
+            if (job.process.isAlive()) {
+                if (showAll) {
+                    System.out.println(
+                            "[" + job.number + "]" + symbol + "  Running                 " + job.command + " &"
+                    );
+                }
+            } else {
+                System.out.println(
+                        "[" + job.number + "]" + symbol + "  Done                    " + job.command
+                );
+                toRemove.add(job);
+            }
+        }
+        backgroundJobs.removeAll(toRemove);
+    }
+
     private static String findExecutable(String command) {
         String path = System.getenv("PATH");
 
@@ -145,6 +172,7 @@ public class Main {
         );
 
         while (true) {
+            reapBackgroundJobs(false);
             System.out.print("$ ");
 
             if (!scanner.hasNextLine()) {
@@ -340,28 +368,7 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                List<BackgroundJob> toRemove = new ArrayList<>();
-                int size = backgroundJobs.size();
-                for (int i = 0; i < size; i++) {
-                    BackgroundJob job = backgroundJobs.get(i);
-                    String symbol = " ";
-                    if (i == size - 1) {
-                        symbol = "+";
-                    } else if (i == size - 2) {
-                        symbol = "-";
-                    }
-                    if (job.process.isAlive()) {
-                        System.out.println(
-                                "[" + job.number + "]" + symbol + "  Running                 " + job.command + " &"
-                        );
-                    } else {
-                        System.out.println(
-                                "[" + job.number + "]" + symbol + "  Done                    " + job.command
-                        );
-                        toRemove.add(job);
-                    }
-                }
-                backgroundJobs.removeAll(toRemove);
+                reapBackgroundJobs(true);
             }
 
             else {
