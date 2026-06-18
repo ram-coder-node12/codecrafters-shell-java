@@ -34,7 +34,7 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char ch = input.charAt(i);
 
-            // Backslash escaping outside quotes
+            // Backslash escaping outside quotes only
             if (ch == '\\' && !inSingleQuote && !inDoubleQuote) {
                 if (i + 1 < input.length()) {
                     current.append(input.charAt(i + 1));
@@ -55,7 +55,7 @@ public class Main {
                 continue;
             }
 
-            // Argument separator
+            // Split on whitespace only when not inside quotes
             if (Character.isWhitespace(ch)
                     && !inSingleQuote
                     && !inDoubleQuote) {
@@ -108,7 +108,7 @@ public class Main {
             String command = parts.get(0);
 
             if (command.equals("exit")) {
-                break;
+                System.exit(0);
             }
 
             else if (command.equals("echo")) {
@@ -187,7 +187,5 @@ public class Main {
                 process.waitFor();
             }
         }
-
-        scanner.close();
     }
 }
